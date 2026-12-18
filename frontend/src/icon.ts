@@ -19,6 +19,7 @@ import {
     faPen,
     faPlay,
     faPlus,
+    faRotateLeft,
     faStar,
     faTrash,
     faXmark,
@@ -42,6 +43,7 @@ library.add([
     faArrowLeft,
     faPen,
     faTrash,
+    faRotateLeft,
 ]);
 
 export { FontAwesomeIcon };

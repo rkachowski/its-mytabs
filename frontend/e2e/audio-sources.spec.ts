@@ -57,12 +57,12 @@ for (const { source, label } of cases) {
             await expect.poll(() => page.evaluate(() => window.api.isLooping)).toBe(false);
         });
 
-        test("speed input changes the playback speed", async ({ page, request }) => {
+        test("tempo control changes the playback speed", async ({ page, request }) => {
             await waitForDemoTab(request);
             await openSource(page, request, source);
 
-            await page.locator(".select-percentage input").fill("50");
-            await expect.poll(() => page.evaluate(() => window.api.playbackSpeed)).toBeCloseTo(0.5);
+            await page.getByRole("button", { name: "Slower by 5%" }).click();
+            await expect.poll(() => page.evaluate(() => window.api.playbackSpeed)).toBeCloseTo(0.95);
         });
 
         test("restart plays from the highlighted range", async ({ page, request }) => {
