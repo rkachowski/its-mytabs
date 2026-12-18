@@ -22,6 +22,7 @@ import { getKeySignature } from "../util.ts";
 import { countIn } from "../count-in.ts";
 import { setupSelection } from "../selection.ts";
 import { applyAlphaTabFixes } from "../alphatab-fixes.ts";
+import LoopMenu from "../components/LoopMenu.vue";
 
 const alphaTab = await import("@coderline/alphatab");
 applyAlphaTabFixes(alphaTab);
@@ -48,7 +49,7 @@ export default defineComponent({
 
     youtubePlayer: null,
 
-    components: { FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown },
+    components: { FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown, LoopMenu },
     emits: ["setFixedHeader"],
     data() {
         return {
@@ -1849,10 +1850,7 @@ export default defineComponent({
                         Pause
                     </span>
                 </button>
-                <button class="btn btn-secondary" @click="loop()" :class="{ active: isLooping }">
-                    <font-awesome-icon :icon='["fas", "check"]' v-if="isLooping" />
-                    Loop
-                </button>
+                <LoopMenu :tab-id="tabID" :api="ready ? api : null" :ready="ready" :playback-range="playbackRange" :is-logged-in="isLoggedIn" v-model:is-looping="isLooping" />
                 <button class="btn btn-secondary" @click="countIn()" :class='{ active: enableCountIn }'>
                     <font-awesome-icon :icon='["fas", "check"]' v-if="enableCountIn" />
                     Count in

@@ -73,9 +73,40 @@ export const AudioDataSchema = z.object({
 
 export type AudioData = z.infer<typeof AudioDataSchema>;
 
+// A saved, named loop (practice range) of a tab. Positions are alphaTab MIDI
+// ticks so a loop survives tempo / playback speed changes. Bar indexes are
+// 0-based master bar indexes, only stored for display.
+const loopName = z.string().trim().min(1).max(100);
+const loopTick = z.number().int().min(0);
+const loopBar = z.number().int().min(0);
+
+const LoopFieldsSchema = z.object({
+    name: loopName,
+    startTick: loopTick,
+    endTick: loopTick,
+    startBar: loopBar.optional(),
+    endBar: loopBar.optional(),
+});
+
+const loopRangeCheck = (loop: { startTick: number; endTick: number }) => loop.endTick > loop.startTick;
+const loopRangeError = { message: "endTick must be greater than startTick", path: ["endTick"] };
+
+export const LoopSchema = LoopFieldsSchema.extend({
+    id: z.string().min(1),
+}).refine(loopRangeCheck, loopRangeError);
+export type Loop = z.infer<typeof LoopSchema>;
+
+export const AddLoopSchema = LoopFieldsSchema.refine(loopRangeCheck, loopRangeError);
+export type AddLoop = z.infer<typeof AddLoopSchema>;
+
+// Rename and/or move an existing loop; the merged loop is validated with LoopSchema.
+export const UpdateLoopSchema = LoopFieldsSchema.partial();
+export type UpdateLoop = z.infer<typeof UpdateLoopSchema>;
+
 export const ConfigJSONSchema = z.object({
     tab: TabInfoSchema,
     audio: z.array(AudioDataSchema).default([]),
     youtube: z.array(YoutubeSchema).default([]),
+    loops: z.array(LoopSchema).default([]),
 });
 export type ConfigJSON = z.infer<typeof ConfigJSONSchema>;

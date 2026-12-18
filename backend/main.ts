@@ -2,7 +2,7 @@ import { serve, ServerType } from "@hono/node-server";
 import { Context, Hono } from "@hono/hono";
 import * as fs from "@std/fs";
 import { auth, checkLogin, getCurrentSession, isFinishSetup, isLoggedIn } from "./auth.ts";
-import { SignUpSchema, SyncRequestSchema, UpdateTabFavSchema, UpdateTabInfoSchema, YoutubeAddDataSchema } from "./zod.ts";
+import { AddLoopSchema, SignUpSchema, SyncRequestSchema, UpdateLoopSchema, UpdateTabFavSchema, UpdateTabInfoSchema, YoutubeAddDataSchema } from "./zod.ts";
 import { db, hasUser, isInitDB, kv, migrate } from "./db.ts";
 import { cors } from "@hono/hono/cors";
 import { createHTMLResponder, serveStaticFiles } from "./static.ts";
@@ -11,6 +11,7 @@ import * as path from "@std/path";
 import { supportedAudioFormatList, supportedFormatList } from "./common.ts";
 import {
     addAudio,
+    addLoop,
     addYoutube,
     checkTabExists,
     createTab,
@@ -18,16 +19,19 @@ import {
     fixMissingTab,
     getAllTabs,
     getConfigJSON,
+    getLoops,
     getTab,
     getTabFilePath,
     getTabFolderPath,
     getTabFullFilePath,
     recordTabAccess,
     removeAudio,
+    removeLoop,
     removeYoutube,
     replaceTab,
     updateAudio,
     updateConfigJSON,
+    updateLoop,
     updateTab,
     updateTabFav,
     updateYoutube,
@@ -684,6 +688,85 @@ export async function main() {
 
             await checkTabExists(id);
             await removeYoutube(id, videoID);
+
+            return c.json({
+                ok: true,
+            });
+        } catch (e) {
+            return generalError(c, e);
+        }
+    });
+
+    // List saved loops (GET /api/tab/${tabID}/loops), same visibility as the tab
+    app.get("/api/tab/:id/loops", async (c) => {
+        try {
+            const id = c.req.param("id");
+            const tab = await getTab(id);
+            if (!tab.public) {
+                await checkLogin(c);
+            }
+
+            return c.json({
+                ok: true,
+                loops: await getLoops(id),
+            });
+        } catch (e) {
+            return generalError(c, e);
+        }
+    });
+
+    // Add a saved loop (POST /api/tab/${tabID}/loops)
+    app.post("/api/tab/:id/loops", async (c) => {
+        try {
+            await checkLogin(c);
+            const id = c.req.param("id");
+
+            const body = await c.req.json();
+            const data = AddLoopSchema.parse(body);
+
+            await checkTabExists(id);
+            const loop = await addLoop(id, data);
+
+            return c.json({
+                ok: true,
+                loop,
+            });
+        } catch (e) {
+            return generalError(c, e);
+        }
+    });
+
+    // Rename / move a saved loop (POST /api/tab/${tabID}/loops/${loopID})
+    app.post("/api/tab/:id/loops/:loopID", async (c) => {
+        try {
+            await checkLogin(c);
+            const id = c.req.param("id");
+            const loopID = c.req.param("loopID");
+
+            const body = await c.req.json();
+            const data = UpdateLoopSchema.parse(body);
+
+            await checkTabExists(id);
+            const loop = await updateLoop(id, loopID, data);
+
+            return c.json({
+                ok: true,
+                loop,
+            });
+        } catch (e) {
+            return generalError(c, e);
+        }
+    });
+
+    // Remove a saved loop (DELETE /api/tab/${tabID}/loops/${loopID})
+    app.delete("/api/tab/:id/loops/:loopID", async (c) => {
+        try {
+            await checkLogin(c);
+            const id = c.req.param("id");
+            const loopID = c.req.param("loopID");
+
+            await checkTabExists(id);
+            await removeLoop(id, loopID);
 
             return c.json({
                 ok: true,
