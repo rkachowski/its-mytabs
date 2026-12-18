@@ -72,6 +72,7 @@
     },
 
     "imports": {
+        "@coderline/alphatab": "npm:@coderline/alphatab@1.8.4",
         "@foleyjs/core": "npm:@foleyjs/core@~2.7.0",
         "@hono/hono": "jsr:@hono/hono@~4.9.12",
         "@hono/node-server": "npm:@hono/node-server@~1.19.9",

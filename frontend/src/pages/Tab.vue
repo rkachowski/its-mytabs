@@ -21,8 +21,10 @@ import { isLoggedIn } from "../auth-client.js";
 import { getKeySignature } from "../util.ts";
 import { countIn } from "../count-in.ts";
 import { setupSelection } from "../selection.ts";
+import { applyAlphaTabFixes } from "../alphatab-fixes.ts";
 
 const alphaTab = await import("@coderline/alphatab");
+applyAlphaTabFixes(alphaTab);
 const { ScrollMode, StaveProfile } = alphaTab;
 
 const speedActionBuffer = new ActionBuffer(1000);
