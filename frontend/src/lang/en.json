@@ -1,3 +1,19 @@
 {
-    "languageName": "English"
+    "languageName": "English",
+    "loops": {
+        "loop": "Loop",
+        "savedLoops": "Loops",
+        "noSavedLoops": "No saved loops yet",
+        "selectHint": "Drag across the score to select bars",
+        "saveSelection": "Save current selection as loop…",
+        "namePrompt": "Loop name",
+        "renamePrompt": "New name for this loop",
+        "deleteConfirm": "Delete the loop \"{name}\"?",
+        "rename": "Rename",
+        "delete": "Delete",
+        "bar": "Bar {start}",
+        "bars": "Bars {start}–{end}",
+        "saved": "Loop saved",
+        "notFoundInScore": "This loop is outside the current score"
+    }
 }

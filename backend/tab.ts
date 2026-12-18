@@ -1,7 +1,23 @@
 import { checkAudioFormat, checkFilename, flacToOgg, tabDir } from "./util.ts";
 import * as fs from "@std/fs";
 import * as path from "@std/path";
-import { AudioData, AudioDataSchema, ConfigJSON, ConfigJSONSchema, SyncRequest, TabInfo, TabInfoSchema, UpdateTabFav, UpdateTabInfo, Youtube, YoutubeSchema } from "./zod.ts";
+import {
+    AddLoop,
+    AudioData,
+    AudioDataSchema,
+    ConfigJSON,
+    ConfigJSONSchema,
+    Loop,
+    LoopSchema,
+    SyncRequest,
+    TabInfo,
+    TabInfoSchema,
+    UpdateLoop,
+    UpdateTabFav,
+    UpdateTabInfo,
+    Youtube,
+    YoutubeSchema,
+} from "./zod.ts";
 import { kv } from "./db.ts";
 import sanitize from "sanitize-filename";
 import { supportedAudioFormatList, supportedFormatList } from "./common.ts";
@@ -164,6 +180,7 @@ export async function createTab(tabFileData: Uint8Array, ext: string, title: str
         tab,
         audio: [],
         youtube: [],
+        loops: [],
     };
 
     await writeConfigJSON(id.toString(), info);
@@ -229,6 +246,7 @@ export async function getOrCreateTab(id: string): Promise<TabInfo | null> {
         tab,
         audio: [],
         youtube: [],
+        loops: [],
     };
 
     await writeConfigJSON(id, newConfig);
@@ -412,7 +430,9 @@ export async function removeAudio(tab: TabInfo, filename: string) {
 }
 
 export async function updateConfigJSON(id: string, callback: (config: ConfigJSON) => Promise<void>) {
-    const queue = updateQueues.get(id) || Promise.resolve();
+    // A failed update (e.g. callback threw) must not poison later updates, the
+    // caller of that update already got the rejection.
+    const queue = (updateQueues.get(id) || Promise.resolve()).catch(() => {});
     const newQueue = queue.then(async () => {
         const config = await getConfigJSON(id, true);
         if (!config) {
@@ -482,5 +502,58 @@ export async function updateYoutube(id: string, videoID: string, data: SyncReque
 export async function removeYoutube(id: string, videoID: string) {
     await updateConfigJSON(id, async (config) => {
         config.youtube = config.youtube.filter((y: Youtube) => y.videoID !== videoID);
+    });
+}
+
+/** Saved loops of a tab, sorted by start position */
+export async function getLoops(id: string): Promise<Loop[]> {
+    const config = await getConfigJSON(id, true);
+    if (!config) {
+        throw new Error("Tab not found");
+    }
+    return sortLoops(config.loops);
+}
+
+function sortLoops(loops: Loop[]): Loop[] {
+    return [...loops].sort((a, b) => a.startTick - b.startTick || a.endTick - b.endTick);
+}
+
+export async function addLoop(id: string, data: AddLoop): Promise<Loop> {
+    const loop = LoopSchema.parse({
+        ...data,
+        id: crypto.randomUUID(),
+    });
+    await updateConfigJSON(id, async (config) => {
+        config.loops.push(loop);
+    });
+    return loop;
+}
+
+export async function updateLoop(id: string, loopID: string, data: UpdateLoop): Promise<Loop> {
+    let updated: Loop | undefined;
+    await updateConfigJSON(id, async (config) => {
+        const index = config.loops.findIndex((l: Loop) => l.id === loopID);
+        if (index < 0) {
+            throw new Error("Loop not found");
+        }
+        // Drop undefined keys so a partial update keeps the existing values
+        const changes = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined));
+        updated = LoopSchema.parse({
+            ...config.loops[index],
+            ...changes,
+            id: loopID,
+        });
+        config.loops[index] = updated;
+    });
+    return updated!;
+}
+
+export async function removeLoop(id: string, loopID: string) {
+    await updateConfigJSON(id, async (config) => {
+        const before = config.loops.length;
+        config.loops = config.loops.filter((l: Loop) => l.id !== loopID);
+        if (config.loops.length === before) {
+            throw new Error("Loop not found");
+        }
     });
 }
