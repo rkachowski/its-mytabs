@@ -1,3 +1,7 @@
 {
-    "languageName": "English"
+    "languageName": "English",
+    "Focus": "Focus",
+    "Others": "Others",
+    "Volume of the other tracks": "Volume of the other tracks",
+    "Play the selected track at full volume and the other tracks quieter": "Play the selected track at full volume and the other tracks quieter"
 }
