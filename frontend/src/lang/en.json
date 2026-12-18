@@ -1,3 +1,8 @@
 {
-    "languageName": "English"
+    "languageName": "English",
+    "Play in standard tuning ({offset})": "Play in standard tuning ({offset})",
+    "Pitch": "Pitch",
+    "Pitch shift only works with the Synth audio source": "Pitch shift only works with the Synth audio source",
+    "{target} (shifted from {original})": "{target} (shifted from {original})",
+    "Playback shifted {offset} semitones": "Playback shifted {offset} semitones"
 }

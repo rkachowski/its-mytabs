@@ -22,6 +22,9 @@ import { getKeySignature } from "../util.ts";
 import { countIn } from "../count-in.ts";
 import { setupSelection } from "../selection.ts";
 import { applyAlphaTabFixes } from "../alphatab-fixes.ts";
+import { detectTuningShift, normalizeTuningOffset } from "../tuning.ts";
+import TuningOffset from "../components/TuningOffset.vue";
+import TuningBadge from "../components/TuningBadge.vue";
 
 const alphaTab = await import("@coderline/alphatab");
 applyAlphaTabFixes(alphaTab);
@@ -48,7 +51,7 @@ export default defineComponent({
 
     youtubePlayer: null,
 
-    components: { FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown },
+    components: { FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown, TuningOffset, TuningBadge },
     emits: ["setFixedHeader"],
     data() {
         return {
@@ -79,6 +82,8 @@ export default defineComponent({
             audio: {},
             scrollMode: ScrollMode.Continuous,
             keySignature: "",
+            tuningOffset: 0, // Playback pitch offset in semitones (synth only), see tuning.ts
+            tuningDetection: null, // detectTuningShift() result for the displayed track
             playbackRange: null,
             savedPlaybackRange: null,
             playbackRangeRestoreTimer: undefined,
@@ -123,6 +128,11 @@ export default defineComponent({
             return this.setting.cursor === "animated" || this.setting.scrollMode === ScrollMode.Smooth;
         },
 
+        // The pitch offset only applies to the synthesizer
+        effectiveTuningOffset() {
+            return this.currentAudio === "synth" ? this.tuningOffset : 0;
+        },
+
         syncMethod() {
             if (this.currentAudio.startsWith("youtube-")) {
                 return this.youtube.syncMethod;
@@ -135,6 +145,16 @@ export default defineComponent({
     },
 
     watch: {
+        tuningOffset(value) {
+            if (this.ready) {
+                this.setConfig("tuningOffset", value);
+            }
+        },
+
+        effectiveTuningOffset() {
+            this.applyTuningOffset();
+        },
+
         async simpleSyncSecond(newVal, oldVal) {
             if (!this.api) {
                 return;
@@ -960,6 +980,10 @@ export default defineComponent({
                     const firstBar = this.api.score.tracks[trackID].staves[0].bars[0];
                     this.keySignature = getKeySignature(firstBar);
 
+                    // Tuning / playback pitch offset
+                    this.updateTuningDetection();
+                    this.tuningOffset = normalizeTuningOffset(this.getConfig("tuningOffset", 0));
+
                     // Set Audio source
                     this.currentAudio = this.getConfig("audio", "synth");
 
@@ -1009,6 +1033,10 @@ export default defineComponent({
                     this.ready = true;
                     resolve(trackID);
                 });
+
+                // Live transpositions are lost when the player is recreated (e.g. audio source change),
+                // so re-apply after every MIDI load. Setting it is absolute, so it never stacks.
+                this.api.midiLoaded.on(() => this.applyTuningOffset());
 
                 this.api.playerFinished.on(() => {
                     if (!this.isLooping) {
@@ -1632,6 +1660,7 @@ export default defineComponent({
             } else {
                 this.api.renderTracks([this.api.score.tracks[trackID]]);
                 this.setConfig("trackID", trackID);
+                this.updateTuningDetection();
             }
 
             // A practice range is tied to the previous instrument's bars, so it
@@ -1713,6 +1742,29 @@ export default defineComponent({
 
         hasBackingTrack() {
             return !!this.api.score.backingTrack;
+        },
+
+        /**
+         * Detect a shifted standard tuning on the displayed track (or the first stringed track
+         * if the displayed one has no strings, e.g. piano).
+         */
+        updateTuningDetection() {
+            const tracks = this.api?.score?.tracks ?? [];
+            const stringed = (track) => track && !track.isPercussion && track.staves[0]?.tuning?.length > 0;
+            const track = stringed(tracks[this.selectedTrack]) ? tracks[this.selectedTrack] : tracks.find(stringed);
+            this.tuningDetection = track ? detectTuningShift(track.staves[0].tuning) : null;
+        },
+
+        /**
+         * Apply the playback pitch offset to every pitched (non-percussion) track, so the whole band
+         * moves together. Only affects the synthesizer; notation and fret numbers are unchanged.
+         */
+        applyTuningOffset() {
+            if (!this.api?.score) {
+                return;
+            }
+            const tracks = this.api.score.tracks.filter((track) => !track.isPercussion);
+            this.api.changeTrackTranspositionPitch(tracks, this.effectiveTuningOffset);
         },
 
         setConfig(key, value) {
@@ -1811,8 +1863,11 @@ export default defineComponent({
     <div class="main" :class='{ "light": this.setting.scoreColor === "light" }'>
         <h1>{{ tab.title }}</h1>
         <h2>{{ tab.artist }}</h2>
-        <div class="key-signature badge bg-secondary" v-if="keySignature && setting.showKeySignature">
-            {{ keySignature }}
+        <div class="score-badges">
+            <div class="key-signature badge bg-secondary" v-if="keySignature && setting.showKeySignature">
+                {{ keySignature }}
+            </div>
+            <TuningBadge :detected="tuningDetection" :offset="effectiveTuningOffset" />
         </div>
         <div ref="bassTabContainer" v-pre></div>
 
@@ -1861,6 +1916,8 @@ export default defineComponent({
                     <font-awesome-icon :icon='["fas", "check"]' v-if="enableMetronome" />
                     Metronome
                 </button>
+
+                <TuningOffset v-model="tuningOffset" :detected="tuningDetection" :disabled='currentAudio !== "synth"' />
 
                 <div class="select-percentage">
                     Speed: <input type="number" class="form-control" min="0" max="1000" step="1" v-model="speed" /> (%)
@@ -2211,8 +2268,10 @@ $padding: 20px;
     }
 }
 
-.key-signature {
+.score-badges {
     position: absolute;
     margin-left: 30px;
+    display: flex;
+    gap: 6px;
 }
 </style>
