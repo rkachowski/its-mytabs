@@ -23,6 +23,8 @@ import { countIn } from "../count-in.ts";
 import { setupSelection } from "../selection.ts";
 import { applyAlphaTabFixes } from "../alphatab-fixes.ts";
 import LoopMenu from "../components/LoopMenu.vue";
+import { computeTrackVolumes, loadFocusMixSettings } from "../focus-mix.ts";
+import FocusMix from "../components/FocusMix.vue";
 
 const alphaTab = await import("@coderline/alphatab");
 applyAlphaTabFixes(alphaTab);
@@ -49,7 +51,7 @@ export default defineComponent({
 
     youtubePlayer: null,
 
-    components: { FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown, LoopMenu },
+    components: { FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown, LoopMenu, FocusMix },
     emits: ["setFixedHeader"],
     data() {
         return {
@@ -74,6 +76,9 @@ export default defineComponent({
             selectedTrack: 0,
             soloTrackID: -1,
             muteTrackList: {},
+            // User-chosen per-track volume multipliers (1 = 100%)
+            trackVolumes: {},
+            focusMix: loadFocusMixSettings(),
             currentAudio: "synth",
             youtubeList: [],
             audioList: [],
@@ -887,6 +892,7 @@ export default defineComponent({
                 // this right after a source switch (while the range is saved),
                 // and on a later tick once the re-initialized player settles.
                 this.api.playerReady.on(() => {
+                    this.applyTrackVolumes();
                     this.restorePlaybackRange();
                     if (this.savedPlaybackRange) {
                         setTimeout(() => this.seekToHighlightedRangeStart(), 0);
@@ -1006,6 +1012,8 @@ export default defineComponent({
                     this.selectedTrack = trackID;
 
                     this.enableBackingTrack = this.hasBackingTrack();
+
+                    this.applyTrackVolumes();
 
                     this.ready = true;
                     resolve(trackID);
@@ -1633,6 +1641,7 @@ export default defineComponent({
             } else {
                 this.api.renderTracks([this.api.score.tracks[trackID]]);
                 this.setConfig("trackID", trackID);
+                this.applyTrackVolumes();
             }
 
             // A practice range is tied to the previous instrument's bars, so it
@@ -1686,6 +1695,7 @@ export default defineComponent({
 
                 this.soloTrackID = trackID;
             }
+            this.applyTrackVolumes();
         },
 
         toggleMute(trackID) {
@@ -1698,14 +1708,45 @@ export default defineComponent({
             this.api.changeTrackMute([
                 this.api.score.tracks[trackID],
             ], mute);
+            this.applyTrackVolumes();
         },
 
         toggleVolume(trackID, volume) {
             if (!this.api) {
                 return;
             }
-            const track = this.api.score.tracks.find(({ index }) => index === trackID);
-            this.api.changeTrackVolume(track, volume / 100);
+            this.trackVolumes[trackID] = Number(volume) / 100;
+            this.applyTrackVolumes();
+        },
+
+        onFocusMixChange(settings) {
+            this.focusMix = settings;
+            this.applyTrackVolumes();
+        },
+
+        /**
+         * Apply per-track volumes: the user's volume, combined with the Focus
+         * mix (selected track loud, others at the backing level).
+         * Called whenever the selection, solo/mute/volume or focus settings
+         * change, and after the score / player (re)loads.
+         */
+        applyTrackVolumes() {
+            if (!this.api || !this.api.score || !this.api.score.tracks) {
+                return;
+            }
+            const tracks = this.api.score.tracks;
+            const volumes = computeTrackVolumes({
+                trackIndexes: tracks.map((t) => t.index),
+                focusedTracks: [this.selectedTrack],
+                soloTrack: this.soloTrackID,
+                userVolumes: this.trackVolumes,
+            }, this.focusMix);
+            for (const { index, volume } of volumes) {
+                const track = tracks.find((t) => t.index === index);
+                if (track) {
+                    this.api.changeTrackVolume([track], volume);
+                }
+            }
         },
 
         edit() {
@@ -1872,8 +1913,9 @@ export default defineComponent({
             </div>
 
             <div class="track-list list" v-if="showTrackList" ref="trackList">
-                <div class="p-2 text-end list-header">
-                    <font-awesome-icon :icon='["fas", "xmark"]' class="me-2 close" @click="showTrackList = false" />
+                <div class="p-2 list-header d-flex align-items-center">
+                    <focus-mix @change="onFocusMixChange" />
+                    <font-awesome-icon :icon='["fas", "xmark"]' class="ms-auto me-2 close" @click="showTrackList = false" />
                 </div>
 
                 <div class="track item" v-for="track in tracks" :key="track.id" :class="{ active: selectedTrack === track.id }">
@@ -1881,7 +1923,7 @@ export default defineComponent({
                     <div class="list-button solo" @click="toggleSolo(track.id)" :class="{ active: soloTrackID === track.id }">Solo</div>
                     <div class="list-button mute" @click="toggleMute(track.id)" :class="{ active: muteTrackList[track.id] }">Mute</div>
                     <div class="list-button select-percentage">
-                        Volume: <input type="number" min="0" max="1000" step="1" value="100" @change="toggleVolume(track.id, $event.target.value)" /> (%)
+                        Volume: <input type="number" min="0" max="1000" step="1" :value="Math.round((trackVolumes[track.id] ?? 1) * 100)" @change="toggleVolume(track.id, $event.target.value)" /> (%)
                     </div>
                 </div>
             </div>
