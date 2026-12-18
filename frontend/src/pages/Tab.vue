@@ -28,12 +28,13 @@ import FocusMix from "../components/FocusMix.vue";
 import { detectTuningShift, normalizeTuningOffset } from "../tuning.ts";
 import TuningOffset from "../components/TuningOffset.vue";
 import TuningBadge from "../components/TuningBadge.vue";
+import { clampSpeed, tempoAtTick } from "../tempo.ts";
+import TempoControl from "../components/TempoControl.vue";
 
 const alphaTab = await import("@coderline/alphatab");
 applyAlphaTabFixes(alphaTab);
 const { ScrollMode, StaveProfile } = alphaTab;
 
-const speedActionBuffer = new ActionBuffer(1000);
 const syncOffsetYoutubeActionBuffer = new ActionBuffer(200);
 const syncOffsetAudioActionBuffer = new ActionBuffer(200);
 
@@ -54,7 +55,7 @@ export default defineComponent({
 
     youtubePlayer: null,
 
-    components: { FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown, LoopMenu, FocusMix, TuningOffset, TuningBadge },
+    components: { FontAwesomeIcon, BDropdownDivider, BDropdownItem, BDropdown, LoopMenu, FocusMix, TuningOffset, TuningBadge, TempoControl },
     emits: ["setFixedHeader"],
     data() {
         return {
@@ -75,6 +76,7 @@ export default defineComponent({
             enableBackingTrack: true,
             isLooping: false,
             speed: 100,
+            baseBpm: null,
             ready: false,
             selectedTrack: 0,
             soloTrackID: -1,
@@ -316,23 +318,16 @@ export default defineComponent({
             if (!this.api) {
                 return;
             }
-            console.log("Speed changed to:", newVal);
-
-            let speed = newVal;
-
-            if (typeof speed !== "number" || isNaN(speed)) {
-                speed = 100;
-            } else if (speed < 20) {
-                speed = 20;
-            } else if (speed > 1000) {
-                speed = 1000;
+            // Clamp to 25-150% (also normalises out-of-range values saved by older versions)
+            const speed = clampSpeed(newVal);
+            if (speed !== newVal) {
+                this.speed = speed;
+                return;
             }
 
-            // Rate limit the speed change action
-            speedActionBuffer.run(() => {
-                this.api.playbackSpeed = parseFloat((speed / 100).toFixed(2));
-                this.setConfig("speed", speed);
-            });
+            // Applied immediately so dragging the tempo control is heard live
+            this.api.playbackSpeed = speed / 100;
+            this.setConfig("speed", speed);
         },
 
         // Switch Audio Source
@@ -952,9 +947,15 @@ export default defineComponent({
                     }
                 }
 
+                // Tempo shown in the speed control follows the playback position
+                this.api.playerPositionChanged.on((e) => {
+                    this.baseBpm = tempoAtTick(this.api?.score, e.currentTick);
+                });
+
                 // Score Loaded
                 this.api.scoreLoaded.on(async (score) => {
                     console.log("Score loaded");
+                    this.baseBpm = tempoAtTick(score, 0);
 
                     this.applyColors(score);
 
@@ -1958,9 +1959,7 @@ export default defineComponent({
 
                 <TuningOffset v-model="tuningOffset" :detected="tuningDetection" :disabled='currentAudio !== "synth"' />
 
-                <div class="select-percentage">
-                    Speed: <input type="number" class="form-control" min="0" max="1000" step="1" v-model="speed" /> (%)
-                </div>
+                <TempoControl v-model="speed" :base-bpm="baseBpm" />
 
                 <div class="btn-edit" v-if="isLoggedIn">
                     <button class="btn btn-secondary" @click="edit()">

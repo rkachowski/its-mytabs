@@ -59,25 +59,47 @@ test.describe("toolbar playback controls", () => {
         await expect(page.getByRole("button", { name: "Metronome" })).toHaveClass(/disabled/);
     });
 
-    test("speed input changes, clamps and persists", async ({ page, request }) => {
+    test("tempo control changes, clamps and persists the speed", async ({ page, request }) => {
         await waitForDemoTab(request);
         await openTab(page, "synth");
 
-        const speedInput = page.locator(".select-percentage input");
+        const speed = () => page.evaluate(() => window.api.playbackSpeed);
+        const slider = page.getByRole("slider", { name: "Playback speed" });
+        await expect(slider).toContainText("BPM · 100%");
 
-        await speedInput.fill("50");
-        await expect.poll(() => page.evaluate(() => window.api.playbackSpeed)).toBeCloseTo(0.5);
+        // ±5 buttons
+        await page.getByRole("button", { name: "Faster by 5%" }).click();
+        await expect.poll(speed).toBeCloseTo(1.05);
+        await page.getByRole("button", { name: "Slower by 5%" }).click();
+        await expect.poll(speed).toBeCloseTo(1);
 
-        // Clamped to 20%
-        await speedInput.fill("0");
-        await expect.poll(() => page.evaluate(() => window.api.playbackSpeed)).toBeCloseTo(0.2);
+        // Keyboard: arrows ±1, PageUp/PageDown ±5, Home/End clamp to 25%/150%
+        await slider.focus();
+        await slider.press("ArrowUp");
+        await expect.poll(speed).toBeCloseTo(1.01);
+        await slider.press("PageDown");
+        await expect.poll(speed).toBeCloseTo(0.96);
+        await slider.press("Home");
+        await expect.poll(speed).toBeCloseTo(0.25);
+        await slider.press("End");
+        await expect.poll(speed).toBeCloseTo(1.5);
+        await expect(slider).toContainText("150%");
+        await expect.poll(() => page.evaluate(() => localStorage.getItem("tab-1-speed"))).toBe("150");
 
-        // Clamped to 1000%
-        await speedInput.fill("10000");
-        await expect.poll(() => page.evaluate(() => window.api.playbackSpeed)).toBeCloseTo(10);
-        await expect
-            .poll(() => page.evaluate(() => localStorage.getItem("tab-1-speed")))
-            .toBe("1000");
+        // 2D drag: left + down both decrease (0.5% per px, combined axes)
+        const box = await slider.boundingBox();
+        const x = box!.x + box!.width / 2;
+        const y = box!.y + box!.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x - 20, y + 20, { steps: 5 });
+        await page.mouse.up();
+        await expect.poll(speed).toBeCloseTo(1.3);
+
+        // Reset
+        await page.getByRole("button", { name: "Reset speed to 100%" }).click();
+        await expect.poll(speed).toBeCloseTo(1);
+        await expect.poll(() => page.evaluate(() => localStorage.getItem("tab-1-speed"))).toBe("100");
     });
 
     test("restart plays from the beginning of the highlighted range", async ({ page, request }) => {
