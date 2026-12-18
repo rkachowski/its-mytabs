@@ -1,0 +1,16 @@
+# Keep the build context small and make sure host build output never leaks into the image:
+# the frontend is built inside the Dockerfile (builder stage)
+.git
+.github
+.vscode
+.idea
+**/node_modules
+dist
+data
+private
+test-results
+playwright-report
+frontend/test-results
+frontend/playwright-report
+*.exe
+.env

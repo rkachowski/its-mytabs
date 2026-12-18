@@ -5,7 +5,7 @@ import { auth, checkLogin, getCurrentSession, isFinishSetup, isLoggedIn } from "
 import { SignUpSchema, SyncRequestSchema, UpdateTabFavSchema, UpdateTabInfoSchema, YoutubeAddDataSchema } from "./zod.ts";
 import { db, hasUser, isInitDB, kv, migrate } from "./db.ts";
 import { cors } from "@hono/hono/cors";
-import { serveStatic } from "@hono/hono/deno";
+import { createHTMLResponder, serveStaticFiles } from "./static.ts";
 import { appVersion, checkFilename, dataDir, devOriginList, getFrontendDir, getSourceDir, host, isDemoMode, isDev, port, start, tabDir } from "./util.ts";
 import * as path from "@std/path";
 import { supportedAudioFormatList, supportedFormatList } from "./common.ts";
@@ -74,6 +74,7 @@ export async function main() {
     const $ = cheerio.load(indexHTMLContent);
     $("head").append(`<script id="app-config" type="application/json">${JSON.stringify({ isDemo: isDemoMode })}</script>`);
     const indexHTML = $.html();
+    const sendIndexHTML = createHTMLResponder(indexHTML);
 
     if (isDemoMode) {
         console.warn("Running in DEMO MODE.");
@@ -841,18 +842,12 @@ export async function main() {
         }
     });
 
-    app.get("/", (c) => {
-        return c.html(indexHTML);
-    });
+    // index.html is served from memory (with the injected app config), never from disk
+    app.get("/", sendIndexHTML);
+    app.get("/index.html", sendIndexHTML);
 
-    // Serve static files
-    // @ts-ignore No idea why ts is complaining here
-    app.get(
-        "*",
-        serveStatic({
-            root: path.join(frontendDir),
-        }),
-    );
+    // Serve static files (Content-Length, ETag / Last-Modified, Range, Cache-Control)
+    app.get("*", serveStaticFiles({ root: frontendDir }));
 
     // if /api/* not found, return 404
     app.all("/api/*", (c) => {
@@ -864,7 +859,7 @@ export async function main() {
 
     // For SPA, always return index.html
     app.notFound((c) => {
-        return c.html(indexHTML, 200);
+        return sendIndexHTML(c);
     });
 
     const signalHandler = () => {
