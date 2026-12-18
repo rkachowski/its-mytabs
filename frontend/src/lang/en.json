@@ -19,5 +19,10 @@
     "Focus": "Focus",
     "Others": "Others",
     "Volume of the other tracks": "Volume of the other tracks",
-    "Play the selected track at full volume and the other tracks quieter": "Play the selected track at full volume and the other tracks quieter"
+    "Play the selected track at full volume and the other tracks quieter": "Play the selected track at full volume and the other tracks quieter",
+    "Play in standard tuning ({offset})": "Play in standard tuning ({offset})",
+    "Pitch": "Pitch",
+    "Pitch shift only works with the Synth audio source": "Pitch shift only works with the Synth audio source",
+    "{target} (shifted from {original})": "{target} (shifted from {original})",
+    "Playback shifted {offset} semitones": "Playback shifted {offset} semitones"
 }
