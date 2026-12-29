@@ -3,7 +3,7 @@ import { defineComponent } from "vue";
 import { baseURL, checkFetch, convertAlphaTexSyncPoint, generalError } from "../app.js";
 import { notify } from "@kyvg/vue3-notification";
 import Vue3Dropzone from "@jaxtheprime/vue3-dropzone";
-import { supportedAudioFormatCommaString, supportedFormatCommaString } from "../../../backend/common.js";
+import { isConvertibleFilename, supportedAudioFormatCommaString, uploadFormatCommaString } from "../../../backend/common.js";
 import SyncOptions from "../components/SyncOptions.vue";
 import { FontAwesomeIcon } from "../icon.ts";
 
@@ -20,7 +20,7 @@ export default defineComponent({
             youtubeList: [],
             audioList: [],
             // isLocalIP: false,
-            supportedFormatCommaString,
+            uploadFormatCommaString,
             supportedAudioFormatCommaString,
             filePath: "",
             tabFiles: [],
@@ -207,12 +207,14 @@ export default defineComponent({
                 const file = this.tabFiles[0].file;
 
                 // Try to parse the file with AlphaTab to ensure it's valid
-                const data = await file.arrayBuffer();
-
-                const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(
-                    new Uint8Array(data),
-                    new alphaTab.Settings(),
-                );
+                // (PowerTab files are converted, and so checked, on the server)
+                if (!isConvertibleFilename(file.name)) {
+                    const data = await file.arrayBuffer();
+                    alphaTab.importer.ScoreLoader.loadScoreFromBytes(
+                        new Uint8Array(data),
+                        new alphaTab.Settings(),
+                    );
+                }
 
                 const formData = new FormData();
                 formData.append("file", file);
@@ -807,7 +809,7 @@ export default defineComponent({
                 <template #title>
                     Drop your tab here
                 </template>
-                <template #description>Supports {{ supportedFormatCommaString }}</template>
+                <template #description>Supports {{ uploadFormatCommaString }}</template>
             </Vue3Dropzone>
 
             <button

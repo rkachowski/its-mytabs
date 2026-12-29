@@ -8,7 +8,8 @@ import { cors } from "@hono/hono/cors";
 import { createHTMLResponder, serveStaticFiles } from "./static.ts";
 import { appVersion, checkFilename, dataDir, devOriginList, getFrontendDir, getSourceDir, host, isDemoMode, isDev, port, start, tabDir } from "./util.ts";
 import * as path from "@std/path";
-import { supportedAudioFormatList, supportedFormatList } from "./common.ts";
+import { supportedAudioFormatList, uploadFormatList } from "./common.ts";
+import { prepareTabUpload } from "./ptb.ts";
 import {
     addAudio,
     addLoop,
@@ -170,19 +171,21 @@ export async function main() {
                 throw new Error("No file uploaded");
             }
 
-            // Check file ext if in supportedFormatList
+            // Check file ext if in uploadFormatList
             const fileName = file.name;
             const ext = fileName.split(".").pop()?.toLowerCase();
             if (!ext) {
                 throw new Error("File has no extension");
             }
 
-            if (!supportedFormatList.includes(ext)) {
+            if (!uploadFormatList.includes(ext)) {
                 throw new Error("Unsupported file format: " + ext);
             }
 
-            let title = form.get("title") || fileName;
-            let artist = form.get("artist") || "";
+            const upload = await prepareTabUpload(new Uint8Array(await file.arrayBuffer()), ext);
+
+            let title = form.get("title") || upload.title || fileName;
+            let artist = form.get("artist") || upload.artist || "";
 
             // Check title and artist type is string
             if (typeof title !== "string" || typeof artist !== "string") {
@@ -192,12 +195,13 @@ export async function main() {
             title = title.trim();
             artist = artist.trim();
 
-            const arrayBuffer = await file.arrayBuffer();
-            let id = await createTab(new Uint8Array(arrayBuffer), ext, title, artist, fileName);
+            const id = await createTab(upload.data, upload.ext, title, artist, fileName, upload.source);
 
             return c.json({
                 ok: true,
                 id,
+                title,
+                artist,
             });
         } catch (e) {
             return generalError(c, e);
@@ -350,19 +354,19 @@ export async function main() {
                 throw new Error("No file uploaded");
             }
 
-            // Check file ext if in supportedFormatList
+            // Check file ext if in uploadFormatList
             const fileName = file.name;
             const ext = fileName.split(".").pop()?.toLowerCase();
             if (!ext) {
                 throw new Error("File has no extension");
             }
 
-            if (!supportedFormatList.includes(ext)) {
+            if (!uploadFormatList.includes(ext)) {
                 throw new Error("Unsupported file format: " + ext);
             }
 
-            const arrayBuffer = await file.arrayBuffer();
-            await replaceTab(tab, new Uint8Array(arrayBuffer), ext, fileName);
+            const upload = await prepareTabUpload(new Uint8Array(await file.arrayBuffer()), ext);
+            await replaceTab(tab, upload.data, upload.ext, fileName, upload.source);
 
             return c.json({
                 ok: true,

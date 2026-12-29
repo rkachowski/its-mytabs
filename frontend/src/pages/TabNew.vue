@@ -4,7 +4,7 @@ import Vue3Dropzone from "@jaxtheprime/vue3-dropzone";
 import "@jaxtheprime/vue3-dropzone/dist/style.css";
 import { notify } from "@kyvg/vue3-notification";
 import { baseURL } from "../app.js";
-import { supportedFormatCommaString } from "../../../backend/common.js";
+import { isConvertibleFilename, uploadFormatCommaString } from "../../../backend/common.js";
 
 const alphaTab = await import("@coderline/alphatab");
 
@@ -13,7 +13,7 @@ export default defineComponent({
     data() {
         return {
             files: [],
-            supportedFormatCommaString,
+            uploadFormatCommaString,
             isUploading: false,
         };
     },
@@ -29,19 +29,22 @@ export default defineComponent({
             const uploadPromises = this.files.map(async (f) => {
                 try {
                     const file = f.file;
-                    // Try to parse the file with AlphaTab to ensure it's valid
-                    const data = await file.arrayBuffer();
-
-                    const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(
-                        new Uint8Array(data),
-                        new alphaTab.Settings(),
-                    );
-
-                    // Upload to /api/new-tab
                     const formData = new FormData();
                     formData.append("file", file);
-                    formData.append("title", score.title);
-                    formData.append("artist", score.artist);
+
+                    // PowerTab files are converted on the server, which also reads their title
+                    // and artist. Everything else is parsed here first to make sure it's valid.
+                    if (!isConvertibleFilename(file.name)) {
+                        const data = await file.arrayBuffer();
+                        const score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(
+                            new Uint8Array(data),
+                            new alphaTab.Settings(),
+                        );
+                        formData.append("title", score.title);
+                        formData.append("artist", score.artist);
+                    }
+
+                    // Upload to /api/new-tab
 
                     const res = await fetch(baseURL + "/api/new-tab", {
                         method: "POST",
@@ -55,7 +58,7 @@ export default defineComponent({
                     }
 
                     const respData = await res.json();
-                    notify({ text: `Uploaded: ${score.artist} - ${score.title}`, type: "success" });
+                    notify({ text: `Uploaded: ${respData.artist} - ${respData.title}`, type: "success" });
                     return respData.id;
                 } catch (err) {
                     notify({ text: `Error with ${f.name}: ${err.message}`, type: "error" });
@@ -118,7 +121,7 @@ export default defineComponent({
             @error="dropzoneError"
         >
             <template #title>Drop your tabs here</template>
-            <template #description>Supports {{ supportedFormatCommaString }}</template>
+            <template #description>Supports {{ uploadFormatCommaString }}</template>
         </Vue3Dropzone>
 
         <button

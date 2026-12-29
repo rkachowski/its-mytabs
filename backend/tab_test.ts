@@ -227,6 +227,32 @@ Deno.test("replaceTab", async () => {
     assertEquals(tab.originalFilename, "another.gpx");
 });
 
+Deno.test("createTab and replaceTab keep the uploaded source of a converted tab", async () => {
+    const ptb = new Uint8Array([0x70, 0x74, 0x62]);
+    const id = await createTab(new Uint8Array([1]), "gp", "PowerTab", "", "song.ptb", { data: ptb, ext: "ptb" });
+    const dir = path.join(tempDir, "tabs", id);
+    let tab = await getTab(id);
+    assertEquals(tab.filename, "tab.gp");
+    assertEquals(tab.originalFilename, "song.ptb");
+    assertEquals(await Deno.readFile(path.join(dir, "source.ptb")), ptb);
+
+    // Replacing with a plain Guitar Pro file archives the old source with the old tab file
+    await replaceTab(tab, new Uint8Array([2]), "gp", "song.gp");
+    const names = [];
+    for await (const entry of Deno.readDir(dir)) {
+        names.push(entry.name);
+    }
+    assertEquals(names.includes("source.ptb"), false, JSON.stringify(names));
+    const archived = names.find((n) => n.startsWith("source.ptb."));
+    assertExists(archived, JSON.stringify(names));
+    assertEquals(await Deno.readFile(path.join(dir, archived)), ptb);
+    tab = await getTab(id);
+    assertEquals(tab.filename, "tab.gp");
+
+    // The source file is never mistaken for the tab file
+    assertEquals(path.extname(tab.filename), ".gp");
+});
+
 Deno.test("updateTab", async () => {
     const tabData = new Uint8Array([25, 26, 27]);
     const id = await createTab(tabData, "gp", "Update Test", "Update Artist", "update.gp");

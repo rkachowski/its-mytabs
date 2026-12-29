@@ -21,6 +21,7 @@ import {
 import { kv } from "./db.ts";
 import sanitize from "sanitize-filename";
 import { supportedAudioFormatList, supportedFormatList } from "./common.ts";
+import { SOURCE_BASENAME, TabUpload } from "./ptb.ts";
 
 const updateQueues = new Map<string, Promise<ConfigJSON>>();
 
@@ -154,7 +155,14 @@ export async function getAllTabs(): Promise<TabInfo[]> {
     return tabs;
 }
 
-export async function createTab(tabFileData: Uint8Array, ext: string, title: string, artist: string, originalFilename: string) {
+export async function createTab(
+    tabFileData: Uint8Array,
+    ext: string,
+    title: string,
+    artist: string,
+    originalFilename: string,
+    source?: TabUpload["source"],
+) {
     const id = await getNextTabID();
     const dir = path.join(tabDir, id.toString());
 
@@ -163,6 +171,7 @@ export async function createTab(tabFileData: Uint8Array, ext: string, title: str
 
     const filename = "tab." + ext;
     await Deno.writeFile(path.join(dir, filename), tabFileData);
+    await writeSourceFile(dir, source);
 
     // Create config.json
     const tab: TabInfo = TabInfoSchema.parse({
@@ -278,21 +287,48 @@ export async function fixMissingTab(config: ConfigJSON): Promise<ConfigJSON> {
 }
 
 // Replace Tab
-export async function replaceTab(tab: TabInfo, tabFileData: Uint8Array, ext: string, originalFilename: string) {
+export async function replaceTab(
+    tab: TabInfo,
+    tabFileData: Uint8Array,
+    ext: string,
+    originalFilename: string,
+    source?: TabUpload["source"],
+) {
+    const dir = path.join(tabDir, tab.id.toString());
+    const timestamp = Date.now().toString();
+
     // Rename old file to filename.ext.timestamp
     const oldFilePath = getTabFilePath(tab);
-    const renamedOldFilePath = oldFilePath + "." + Date.now().toString();
+    const renamedOldFilePath = oldFilePath + "." + timestamp;
     await Deno.rename(oldFilePath, renamedOldFilePath);
+
+    // The old upload's source file (e.g. source.ptb) belongs to the old tab file too
+    for await (const entry of Deno.readDir(dir)) {
+        if (entry.isFile && path.parse(entry.name).name === SOURCE_BASENAME) {
+            await Deno.rename(path.join(dir, entry.name), path.join(dir, entry.name + "." + timestamp));
+        }
+    }
 
     // Write new file
     const filename = "tab." + ext;
-    const newFilePath = path.join(tabDir, tab.id.toString(), filename);
+    const newFilePath = path.join(dir, filename);
     await Deno.writeFile(newFilePath, tabFileData);
+    await writeSourceFile(dir, source);
 
     // Update tab info
     tab.filename = filename;
     tab.originalFilename = originalFilename;
     await writeTabInfo(tab);
+}
+
+/**
+ * Keep the uploaded file next to a tab that was converted from it, as source.<ext>.
+ * Its extension isn't in supportedFormatList, so findTabFile never picks it up.
+ */
+async function writeSourceFile(dir: string, source: TabUpload["source"]) {
+    if (source) {
+        await Deno.writeFile(path.join(dir, SOURCE_BASENAME + "." + source.ext), source.data);
+    }
 }
 
 /**

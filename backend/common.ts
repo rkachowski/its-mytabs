@@ -15,6 +15,30 @@ export const supportedFormatCommaString = supportedFormatList.map((ext) => {
     return "." + ext;
 }).join(", ");
 
+/**
+ * Formats that can be uploaded but are converted to Guitar Pro first (see backend/ptb.ts)
+ */
+export const convertibleFormatList = [
+    "ptb",
+];
+
+/**
+ * True for uploads the server converts (the browser can't check them with alphaTab first)
+ */
+export function isConvertibleFilename(filename: string): boolean {
+    const ext = filename.split(".").pop()?.toLowerCase() ?? "";
+    return convertibleFormatList.includes(ext);
+}
+
+/**
+ * Everything the upload form accepts
+ */
+export const uploadFormatList = [...supportedFormatList, ...convertibleFormatList];
+
+export const uploadFormatCommaString = uploadFormatList.map((ext) => {
+    return "." + ext;
+}).join(", ");
+
 export const supportedAudioFormatList = [
     "mp3",
     "ogg",
